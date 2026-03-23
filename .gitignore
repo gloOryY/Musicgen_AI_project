@@ -1,0 +1,52 @@
+# Python
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+*.egg
+
+# Environment
+.env
+.env.local
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Outputs & Data
+outputs/*
+!outputs/.gitkeep
+dataset/*
+!dataset/.gitkeep
+checkpoints/
+tmp/
+
+# Testing
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Build
+dist/
+build/
+
+# Audio files
+*.wav
+*.mp3
+
+# Model files
+*.pth
+.pt
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

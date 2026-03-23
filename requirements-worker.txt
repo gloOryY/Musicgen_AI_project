@@ -1,0 +1,10 @@
+celery[redis]==5.4.0
+redis==5.2.1
+sqlalchemy==2.0.39
+psycopg[binary]==3.2.6
+torch
+torchaudio
+torchcodec
+soundfile==0.12.1
+numpy<2
+audiocraft==1.1.0
