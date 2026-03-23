@@ -1,70 +1,98 @@
 # 🎵 MusicGen API
 
-REST API для генерации музыки на основе текстового описания.  
-Построен на **FastAPI + Celery + PostgreSQL + Redis**, модель — **Facebook MusicGen**.  
-Поддерживает локальный GPU и опционально RunPod GPU-ферму.
+[![Python](https://img.shields.io/badge/Python-3.11-blue.svg)](https://python.org)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.111-green.svg)](https://fastapi.tiangolo.com)
+[![Docker](https://img.shields.io/badge/Docker-ready-blue.svg)](https://docker.com)
+[![CUDA](https://img.shields.io/badge/CUDA-11.8+-green.svg)](https://developer.nvidia.com/cuda-toolkit)
+
+REST API для генерации музыки на основе текстового описания. Построен на **FastAPI + Celery + PostgreSQL + Redis**, модель — **Facebook MusicGen**. Поддерживает локальный GPU и опционально RunPod GPU-ферму.
 
 ---
 
-## Архитектура
+## 📋 Содержание
 
+- [Архитектура](#-архитектура)
+- [Структура проекта](#-структура-проекта)
+- [Быстрый старт](#-быстрый-старт)
+- [API Endpoints](#-api-endpoints)
+- [Примеры использования](#-примеры-использования)
+- [Quality Presets](#-quality-presets)
+- [Fine-tuning](#-fine-tuning)
+- [Troubleshooting](#-troubleshooting)
+- [Стек технологий](#-стек-технологий)
+
+---
+
+## 🏗 Архитектура
+
+```
 ┌─────────────┐ POST /tracks/generate ┌─────────────┐
-│ Клиент │ ──────────────────────────────▶│ FastAPI │
-│ (curl/UI) │ ◀────────── job_id ────────────│ :8000 │
-└─────────────┘ └──────┬──────┘
-│ enqueue
-┌──────▼──────┐
-│ Redis │
-│ (broker) │
-└──────┬──────┘
-│ consume
-┌──────▼──────┐
-│ Celery │
-│ Worker │
-└──────┬──────┘
-│
-┌───────────┴───────────┐
-│ │
-┌──────▼──────┐ ┌──────▼──────┐
-│ MusicGen │ │ RunPod │
-│ (local GPU)│ │ (опционал.)│
-└──────┬──────┘ └──────┬──────┘
-│ │
-┌──────▼───────────────────────▼──────┐
-│ PostgreSQL (jobs) │
-└──────────────────────────────────────┘
+│   Клиент    │ ──────────────────────▶│   FastAPI   │
+│  (curl/UI)  │ ◀───────── job_id ─────│   :8000     │
+└─────────────┘                        └──────┬──────┘
+                                              │ enqueue
+                                         ┌────▼────┐
+                                         │  Redis  │
+                                         │ (broker)│
+                                         └────┬────┘
+                                              │ consume
+                                         ┌────▼────┐
+                                         │  Celery │
+                                         │ Worker  │
+                                         └────┬────┘
+                                              │
+                    ┌─────────────────────────┴─────────────────────────┐
+                    │                                                   │
+              ┌─────▼──────┐                                    ┌──────▼──────┐
+              │ MusicGen   │                                    │   RunPod    │
+              │ (local GPU)│                                    │ (опционал.) │
+              └─────┬──────┘                                    └──────┬──────┘
+                    │                                                   │
+                    └─────────────────────────┬─────────────────────────┘
+                                              │
+                                         ┌────▼────┐
+                                         │PostgreSQL│
+                                         │ (jobs)   │
+                                         └─────────┘
+```
 
-##  Структура проекта
+---
 
+## 📁 Структура проекта
+
+```
 musicgen-api/
 ├── app/
-│ ├── main.py # FastAPI приложение, все эндпоинты
-│ ├── config.py # Настройки через pydantic-settings / .env
-│ ├── auth.py # Опциональная авторизация (Clerk JWT)
-│ ├── db.py # SQLAlchemy engine + сессия
-│ ├── models.py # ORM-модель TrackJob
-│ ├── schemas.py # Pydantic-схемы запросов и ответов
-│ ├── musicgen_service.py # Локальный инференс MusicGen
-│ └── runpod_service.py # Клиент RunPod API (опционально)
+│   ├── main.py              # FastAPI приложение, все эндпоинты
+│   ├── config.py            # Настройки через pydantic-settings / .env
+│   ├── auth.py              # Опциональная авторизация (Clerk JWT)
+│   ├── db.py                # SQLAlchemy engine + сессия
+│   ├── models.py            # ORM-модель TrackJob
+│   ├── schemas.py           # Pydantic-схемы запросов и ответов
+│   ├── musicgen_service.py  # Локальный инференс MusicGen
+│   └── runpod_service.py    # Клиент RunPod API (опционально)
 ├── worker/
-│ ├── celery_app.py # Инициализация Celery
-│ └── tasks.py # Задача generate_track
+│   ├── celery_app.py        # Инициализация Celery
+│   └── tasks.py             # Задача generate_track
 ├── dataset/
-│ └── my_music/
-│ └── train/
-│ ├── track1.wav # Аудио для дообучения
-│ ├── track1.json # {"description": "..."}
-│ └── ...
+│   └── my_music/
+│       └── train/
+│           ├── track1.wav   # Аудио для дообучения
+│           ├── track1.json  # {"description": "..."}
+│           └── ...
 ├── checkpoints/
-│ └── musicgen-finetuned.pt # Дообученные веса LM
-├── train.py # Fine-tuning скрипт
-├── inference.py # Быстрая проверка чекпоинта
+│   └── musicgen-finetuned.pt  # Дообученные веса LM
+├── train.py                 # Fine-tuning скрипт
+├── inference.py             # Быстрая проверка чекпоинта
 ├── Dockerfile
 ├── docker-compose.yml
 ├── requirements.txt
 └── .env
+```
 
-## Переменные окружения (.env)
+---
+
+## ⚙️ Переменные окружения (.env)
 
 ```env
 # Инфраструктура
@@ -88,24 +116,34 @@ ALLOW_ANONYMOUS=true
 # RunPod (необязательно)
 # RUNPOD_API_KEY=...
 # RUNPOD_ENDPOINT_ID=...
+```
 
-##  Быстрый старт
-Требования
-Docker Desktop с поддержкой NVIDIA GPU
+---
 
-NVIDIA Container Toolkit
+## 🚀 Быстрый старт
 
-CUDA 11.8+
+### Требования
 
-1. Клонировать и настроить
+- Docker Desktop с поддержкой NVIDIA GPU
+- NVIDIA Container Toolkit
+- CUDA 11.8+
+
+### 1. Клонировать и настроить
+
+```bash
 git clone https://github.com/your-username/musicgen-api
 cd musicgen-api
 cp .env.example .env
+```
 
-2. Запустить все сервисы
+### 2. Запустить все сервисы
+
+```bash
 docker compose up --build
+```
 
-Сервисы:
+### Сервисы
+
 | Сервис     | URL                         | Описание                    |
 | ---------- | --------------------------- | --------------------------- |
 | API        | http://localhost:8000       | FastAPI приложение          |
@@ -113,25 +151,35 @@ docker compose up --build
 | ReDoc      | http://localhost:8000/redoc | Альтернативная документация |
 | Flower     | http://localhost:5555       | Мониторинг Celery задач     |
 
-Flower запускается отдельно:
-docker compose --profile monitoring up
+> **Примечание:** Flower запускается отдельно:
+> ```bash
+> docker compose --profile monitoring up
+> ```
 
-## API Endpoints
-GET /health
+---
+
+## 📡 API Endpoints
+
+### `GET /health`
 Проверка состояния сервиса.
 
+```json
 {
   "status": "ok",
   "app": "musicgen-api",
   "gpu_available": true,
   "runpod_configured": false
 }
+```
 
-POST /tracks/generate
-Создать задачу генерации. Возвращает job_id мгновенно.
+---
 
-Тело запроса:
+### `POST /tracks/generate`
+Создать задачу генерации. Возвращает `job_id` мгновенно.
 
+**Тело запроса:**
+
+```json
 {
   "prompt": "lo-fi hip hop, mellow piano, soft drums, 80 bpm, relaxing",
   "duration_sec": 15,
@@ -140,41 +188,57 @@ POST /tracks/generate
   "seed": 42,
   "use_gpu_farm": false
 }
+```
 
 | Поле         | Тип    | По умолчанию | Описание                                |
 | ------------ | ------ | ------------ | --------------------------------------- |
-| prompt       | string | —            | Текстовое описание музыки               |
-| duration_sec | int    | 10           | Длина трека (4–30 сек)                  |
-| quality      | string | standard     | draft / standard / hifi                 |
-| model_name   | string | из .env      | Модель HuggingFace или путь к чекпоинту |
-| seed         | int    | null         | Фиксированный сид для воспроизводимости |
-| use_gpu_farm | bool   | false        | Направить на RunPod (если настроен)     |
+| `prompt`     | string | —            | Текстовое описание музыки               |
+| `duration_sec` | int  | 10           | Длина трека (4–30 сек)                  |
+| `quality`    | string | standard     | draft / standard / hifi                 |
+| `model_name` | string | из .env      | Модель HuggingFace или путь к чекпоинту |
+| `seed`       | int    | null         | Фиксированный сид для воспроизводимости |
+| `use_gpu_farm` | bool | false        | Направить на RunPod (если настроен)     |
 
-Ответ (202 Accepted):
+**Ответ (202 Accepted):**
+
+```json
 {
   "job_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
   "status": "queued",
   "backend": "local",
   "status_url": "/tracks/3fa85f64-5717-4562-b3fc-2c963f66afa6"
 }
+```
 
-GET /tracks/{job_id}
+---
+
+### `GET /tracks/{job_id}`
 Проверить статус задачи.
+
 | Статус    | Описание                  |
 | --------- | ------------------------- |
-| queued    | Ожидает в очереди Celery  |
-| running   | Модель генерирует         |
-| completed | Готово, WAV доступен      |
-| failed    | Ошибка, см. error_message |
+| `queued`  | Ожидает в очереди Celery  |
+| `running` | Модель генерирует         |
+| `completed` | Готово, WAV доступен    |
+| `failed`  | Ошибка, см. error_message |
 
-GET /tracks/{job_id}/result
+---
+
+### `GET /tracks/{job_id}/result`
 Скачать готовый WAV-файл (32 kHz).
 
-GET /tracks
+---
+
+### `GET /tracks`
 Список последних задач (по умолчанию 20).
 
-## Примеры использования
+---
 
+## 💡 Примеры использования
+
+### Bash
+
+```bash
 # 1. Создать задачу
 JOB=$(curl -s -X POST http://localhost:8000/tracks/generate \
   -H "Content-Type: application/json" \
@@ -188,9 +252,13 @@ curl http://localhost:8000/tracks/$JOB
 
 # 3. Скачать результат
 curl -o result.wav http://localhost:8000/tracks/$JOB/result
+```
 
--- Python --
-import requests, time
+### Python
+
+```python
+import requests
+import time
 
 API = "http://localhost:8000"
 
@@ -217,48 +285,62 @@ audio = requests.get(f"{API}/tracks/{job_id}/result").content
 with open("output.wav", "wb") as f:
     f.write(audio)
 print("Saved: output.wav")
+```
 
---
+---
 
-## Quality Presets
+## 🎚 Quality Presets
+
 | Preset   | cfg_coef | top_k | Скорость      | Качество         |
 | -------- | -------- | ----- | ------------- | ---------------- |
 | draft    | 3.0      | 250   | ~2× быстрее   | Итерация идей    |
 | standard | 5.0      | 250   | Базовый       | Сбалансированный |
 | hifi     | 7.0      | 50    | ~2× медленнее | Максимальное     |
 
-Советы по промптам:
+### Советы по промптам
 
-  Указывай жанр, инструменты, темп (BPM), настроение
-  "no vocals" / "with female vocals" — контроль вокала
-  Для лучшего качества: quality=hifi + model_name=facebook/musicgen-large
+- Указывай жанр, инструменты, темп (BPM), настроение
+- `no vocals` / `with female vocals` — контроль вокала
+- Для лучшего качества: `quality=hifi` + `model_name=facebook/musicgen-large`
 
-## Fine-tuning
+---
+
+## 🎯 Fine-tuning
 
 Дообучение позволяет модели генерировать музыку в конкретном стиле.
-Подготовка датасета
 
+### Подготовка датасета
+
+```
 dataset/my_music/train/
 ├── track1.wav
 ├── track1.json   → {"description": "dark ambient, slow, synth pads"}
 ├── track2.wav
 ├── track2.json   → {"description": "techno, 140 bpm, kick drum"}
 └── ...
+```
 
-  Минимум: 3–5 треков (переобучение, только для теста)
-  Рекомендуется: 20–50 треков
-  Формат: WAV, любой sample rate (автоматически ресемплируется до 32 kHz)
+- **Минимум:** 3–5 треков (переобучение, только для теста)
+- **Рекомендуется:** 20–50 треков
+- **Формат:** WAV, любой sample rate (автоматически ресемплируется до 32 kHz)
 
-Запуск обучения:
+### Запуск обучения
+
+```bash
 docker compose exec worker python train.py
+```
 
-Параметры в train.py:
-EPOCHS     = 10       # Увеличь до 30–50 при большем датасете
-LR         = 1e-5     # Уменьши до 5e-6 если loss перестаёт падать
-MAX_TOKENS = 256      # Размер чанка (~5 сек), увеличь при большей VRAM
-MODEL_NAME = "facebook/musicgen-small"  # или medium/large
+**Параметры в `train.py`:**
 
-Ориентиры loss:
+| Параметр   | Значение | Описание |
+| ---------- | -------- | -------- |
+| `EPOCHS`   | 10       | Увеличь до 30–50 при большем датасете |
+| `LR`       | 1e-5     | Уменьши до 5e-6 если loss перестаёт падать |
+| `MAX_TOKENS` | 256    | Размер чанка (~5 сек), увеличь при большей VRAM |
+| `MODEL_NAME` | `facebook/musicgen-small` | или medium/large |
+
+### Ориентиры loss
+
 | Loss     | Значение                       |
 | -------- | ------------------------------ |
 | ~7.6     | Старт (случайные предсказания) |
@@ -266,27 +348,39 @@ MODEL_NAME = "facebook/musicgen-small"  # или medium/large
 | ~2.0–2.5 | Хорошее качество               |
 | < 1.5    | Риск переобучения              |
 
-Использование чекпоинта
-Чекпоинт сохраняется в ./checkpoints/musicgen-finetuned.pt.
-Укажи путь в .env или в запросе:
+### Использование чекпоинта
+
+Чекпоинт сохраняется в `./checkpoints/musicgen-finetuned.pt`.
+
+Укажи путь в `.env` или в запросе:
+
+```json
 {
   "prompt": "my custom style",
   "model_name": "facebook/musicgen-small",
   "duration_sec": 10
 }
+```
 
-## Демо на Replit (через ngrok)
+---
+
+## 🌐 Демо на Replit (через ngrok)
 
 Replit не имеет GPU, но может служить публичным веб-фронтендом к твоему локальному API.
 
-1. Открыть туннель на своём ПК
+### 1. Открыть туннель на своём ПК
+
+```bash
 ngrok http 8000
 # → Forwarding: https://xxxx.ngrok-free.app → localhost:8000
+```
 
-2. Создать Replit-демо (demo.py)
+### 2. Создать Replit-демо (`demo.py`)
 
+```python
 import gradio as gr
-import requests, time
+import requests
+import time
 
 API_BASE = "https://xxxx.ngrok-free.app"  # твой ngrok URL
 
@@ -298,9 +392,9 @@ def generate(prompt, duration, quality):
     })
     if resp.status_code != 202:
         return None, f"Ошибка: {resp.text}"
-    
+
     job_id = resp.json()["job_id"]
-    
+
     for _ in range(60):
         time.sleep(3)
         status = requests.get(f"{API_BASE}/tracks/{job_id}").json()
@@ -311,7 +405,7 @@ def generate(prompt, duration, quality):
             return "/tmp/output.wav", "✅ Готово!"
         if status["status"] == "failed":
             return None, f"❌ Ошибка: {status.get('error_message')}"
-    
+
     return None, "⏱ Таймаут"
 
 demo = gr.Interface(
@@ -330,34 +424,40 @@ demo = gr.Interface(
 )
 
 demo.launch()
+```
 
-----
-
-# requirements на Replit:
+**requirements.txt на Replit:**
+```
 gradio
 requests
+```
 
+---
 
-----
+## 🔧 Troubleshooting
 
+### CUDA out of memory
+- Уменьши `MAX_TOKENS` в `train.py` до 128
+- Используй `facebook/musicgen-small` вместо medium/large
 
-🔧 Troubleshooting
-CUDA out of memory
-  Уменьши MAX_TOKENS в train.py до 128
-  Используй facebook/musicgen-small вместо medium/large
-loss: nan при обучении:
-  Проверь что токены в диапазоне 0–2047 (.clamp(0, lm.card - 1))
-  Убедись что используется .nan_to_num(0.0) перед cross_entropy
-  NaN в позициях delay-pattern — нормально, они маскируются через out.mask
-Worker не видит GPU:
-  Раскомментируй deploy.resources в docker-compose.yml
-  Убедись что установлен NVIDIA Container Toolkit
-Celery задача зависла:
-  Открой Flower: http://localhost:5555
-  Проверь логи: docker compose logs worker
+### loss: nan при обучении
+- Проверь что токены в диапазоне `0–2047` (`.clamp(0, lm.card - 1)`)
+- Убедись что используется `.nan_to_num(0.0)` перед `cross_entropy`
+- NaN в позициях delay-pattern — нормально, они маскируются через `out.mask`
 
-  ## Стек
-  | Компонент       | Технология                     |
+### Worker не видит GPU
+- Раскомментируй `deploy.resources` в `docker-compose.yml`
+- Убедись что установлен NVIDIA Container Toolkit
+
+### Celery задача зависла
+- Открой Flower: http://localhost:5555
+- Проверь логи: `docker compose logs worker`
+
+---
+
+## 🛠 Стек технологий
+
+| Компонент       | Технология                     |
 | --------------- | ------------------------------ |
 | API фреймворк   | FastAPI 0.111                  |
 | Очередь задач   | Celery 5 + Redis               |
@@ -367,3 +467,8 @@ Celery задача зависла:
 | GPU             | NVIDIA CUDA 11.8+              |
 | Python          | 3.11                           |
 
+---
+
+## 📝 License
+
+MIT
